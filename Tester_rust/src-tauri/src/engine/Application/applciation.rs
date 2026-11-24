@@ -1,22 +1,11 @@
 
 use rusqlite::{params_from_iter, Connection};
+use serde::{Deserialize, Serialize};
 use std::error::Error;
 
-use crate::engine::{Action, Sequence};
 
+#[derive(Serialize, Deserialize)]
 pub struct Application {
-    pub app_id: String,
-    pub app_name: String,
-    pub parent_app_id: String,
-    pub environment_id: Option<String>,
-    pub actions: Vec<Action::action::Action>,
-    pub ws_actions: Vec<Action::WsAction::WSAction>,
-    pub http_actions: Vec<Action::HttpAction::HttpAction>,
-    pub sequences: Vec<Sequence::sequence::Sequence>,
-    pub children: Vec<Application>,
-}
-
-pub struct ApplicationRepo {
     pub app_id: String,
     pub app_name: String,
     pub parent_app_id: String,
@@ -33,7 +22,7 @@ impl ApplicationObj {
         Self
     }
 
-    pub fn create_application(&self, db: &Connection, app_name: &str, parent_app_id: String) -> Result<ApplicationRepo, Box<dyn Error>> {
+    pub fn create_application(&self, db: &Connection, app_name: &str, parent_app_id: String) -> Result<Application, Box<dyn Error>> {
         let app_id = uuid::Uuid::new_v4().to_string();
 
         let actions: Vec<String> = Vec::new();
@@ -52,7 +41,7 @@ impl ApplicationObj {
 
         db.execute(query, (&app_id, app_name, &parent_app_id, actions_json, sequences_json, children_json))?;
 
-        Ok(ApplicationRepo {
+        Ok(Application {
             app_id,
             app_name: app_name.to_string(),
             parent_app_id,
@@ -63,7 +52,7 @@ impl ApplicationObj {
         })
     }
 
-    pub fn get_application_by_id(&self, db: &Connection, app_id: String) -> Result<ApplicationRepo, Box<dyn Error>> {
+    pub fn get_application_by_id(&self, db: &Connection, app_id: String) -> Result<Application, Box<dyn Error>> {
         let query = "
             SELECT id, name, parent_app_id, environment_id,
                    action_ids, sequence_ids, children
@@ -88,7 +77,7 @@ impl ApplicationObj {
         let sequences: Vec<String> = serde_json::from_str(&sequences_json)?;
         let children: Vec<String> = serde_json::from_str(&children_json)?;
 
-        Ok(ApplicationRepo {
+        Ok(Application {
             app_id,
             app_name,
             parent_app_id,
@@ -99,7 +88,7 @@ impl ApplicationObj {
         })
     }
 
-    pub fn get_applications_by_ids(&self, db: &Connection, app_ids: Vec<String>) -> Result<Vec<ApplicationRepo>, Box<dyn Error>> {
+    pub fn get_applications_by_ids(&self, db: &Connection, app_ids: Vec<String>) -> Result<Vec<Application>, Box<dyn Error>> {
         if app_ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -140,7 +129,7 @@ impl ApplicationObj {
             let sequences: Vec<String> = serde_json::from_str(&sequences_json)?;
             let children: Vec<String> = serde_json::from_str(&children_json)?;
 
-            applications.push(ApplicationRepo {
+            applications.push(Application {
                 app_id,
                 app_name,
                 parent_app_id,
@@ -180,4 +169,6 @@ impl ApplicationObj {
 
         Ok(())
     }
+
+
 }
