@@ -217,7 +217,7 @@ pub fn create_http_action(state: tauri::State<'_, AppState>, action_name: String
         url: String::new(),
         headers: HashMap::new(),
         query: HashMap::new(),
-        body: RawValue::from_string("{}".to_string()).unwrap(),
+        body: "{}".as_bytes().to_vec(),
         cookies: HashMap::new(),
     };
 
@@ -258,14 +258,15 @@ pub fn create_ws_action(state: tauri::State<'_, AppState>, action_name: String, 
         headers: HashMap::new(),
         query_params: HashMap::new(),
         subprotocols: Vec::new(),
-        messages: Vec::new(),
         handshake_timeout:5,
         write_timeout: 10,
     };
 
     let environment_id = "0";
 
-    let action_id = match state.action_obj.create_ws_action(&db, &app_id, &action_name, "", &default_opts, environment_id) {
+    
+
+    let action_id = match state.action_obj.create_ws_action(&db, &app_id, &action_name, "", &default_opts, &Vec::<Action::WsAction::WSMessage>::new(),environment_id) {
         Ok(id) => id,
         Err(e) => return error_response(e),
     };
@@ -351,19 +352,19 @@ pub fn create_sequence(state: tauri::State<'_, AppState>, sequence_name: String,
         Ok(db) => db,
         Err(e) => return error_response(e),
     };
-
-    let sequence = match state.sequnce_obj.create_sequence(&db, &sequence_name, &app_id) {
-        Ok(sequence) => sequence,
+    
+    let sequence_id = match state.sequnce_obj.create_sequence(&db, &sequence_name, &app_id,HashMap::new(), None) {
+        Ok(sequence_id) => sequence_id,
         Err(e) => return error_response(e),
     };
 
-    if let Err(e) = state.application_obj.register_sequence(&db, app_id.clone(), sequence.sequence_id.clone()) {
+    if let Err(e) = state.application_obj.register_sequence(&db, app_id.clone(), sequence_id.clone()) {
         return error_response(e);
     }
 
     Response {
         success: true,
-        data: serde_json::json!(sequence),
+        data: serde_json::json!(sequence_id),
         error: String::new(),
     }
 }
