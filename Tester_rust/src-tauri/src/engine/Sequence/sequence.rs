@@ -170,6 +170,48 @@ impl SequenceObj {
         Ok(sequences)
     }
 
+    pub fn get_sequence_chain(&self, db: &Connection, sequence_id: &String) -> Result<Vec<Sequence>, Box<dyn std::error::Error>> {
+        let mut stmt = db.prepare(
+            r#"
+            WITH RECURSIVE sequence_chain AS (
+                SELECT *
+                FROM sequence
+                WHERE sequence_id = ?1
+    
+                UNION ALL
+    
+                SELECT s.*
+                FROM sequence s
+                INNER JOIN sequence_chain sc
+                    ON s.sequence_id = sc.next
+            )
+            SELECT *
+            FROM sequence_chain
+            "#
+        )?;
+    
+        let sequences = stmt
+            .query_map([sequence_id], |row| {
+                Ok(Sequence {
+                    sequence_id: row.get("sequence_id")?,
+                    app_id: row.get("app_id")?,
+                    sequence_name: row.get("sequence_name")?,
+                    actions: serde_json::from_str(&row.get::<_, String>("actions")?).unwrap_or_default(),
+                    root_sequences: serde_json::from_str(&row.get::<_, String>("root_sequences")?).unwrap_or_default(),
+                    sub_sequences: serde_json::from_str(&row.get::<_, String>("sub_sequences")?).unwrap_or_default(),
+                    next: row.get("next")?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+    
+        if sequences.is_empty() {
+            return Err("Sequence not found".into());
+        }
+    
+        Ok(sequences)
+    }
+
+    
     pub fn update_sequence(&self, db: &Connection, sequence_id: &str, app_id: &str, sequence_name: &str, actions: &[String], root_sequences: &HashMap<String, String>,
     sub_sequences: &HashMap<String, SubSequence>, next: Option<&str>) -> Result<(), Box<dyn Error>> {
         let actions_json = serde_json::to_string(actions)?;
