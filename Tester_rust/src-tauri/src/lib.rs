@@ -1,19 +1,13 @@
 mod engine;
 mod init;
 mod frontend;
+mod db;
 
-use rusqlite::Connection;
-use std::sync::Mutex;
 use tauri::Manager;
-
-use engine::Action::action;
-use crate::engine::{Application, Sequence};
+use crate::db::Database;
 
 pub struct AppState {
-    pub db: Mutex<Connection>,
-    pub action_obj: action::ActionObj,
-    pub application_obj: Application::applciation::ApplicationObj,
-    pub sequnce_obj: Sequence::sequence::SequenceObj,
+    pub db: Database,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -30,14 +24,12 @@ pub fn run() {
 
             let db_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("../testflow.db");
-            let db = init::init_db(db_path)?;
 
-            app.manage(AppState {
-                db: Mutex::new(db),
-                action_obj: action::ActionObj {},
-                application_obj: Application::applciation::ApplicationObj::create_application_obj(),
-                sequnce_obj: Sequence::sequence::SequenceObj::new_sequence_obj(),
-            });
+            let db = tauri::async_runtime::block_on(
+                init::init_db(db_path)
+            )?;
+
+            app.manage(AppState { db });
 
             Ok(())
         })

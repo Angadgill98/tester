@@ -1,16 +1,12 @@
 use std::{collections::HashMap, sync::Arc};
 
-use rusqlite::Connection;
 use serde_json::Value;
 use tokio_tungstenite::{
-    connect_async,
-    tungstenite::Message,
     WebSocketStream,
     MaybeTlsStream,
 };
 
 use tokio::net::TcpStream;
-use futures_util::{SinkExt, StreamExt};
 use tokio_util::sync::CancellationToken;
 
 use crate::engine::{Action, Application, Sequence};
@@ -44,12 +40,6 @@ pub struct Cookie {
 type TokioRWLock<T> = tokio::sync::RwLock<T>;
 
 struct ExecutionManager {
-    db:tokio::sync::Mutex<Connection>,
-
-    sequence_obj:Sequence::sequence::SequenceObj,
-    action_obj:Action::action::ActionObj,
-    application_onj:Application::applciation::ApplicationObj,
-
     application_execution_context:  TokioRWLock<HashMap<String, Vec<String> >>,//appid and hte executiosn it currently has  
     execution_context: TokioRWLock<HashMap<String,Arc<TokioRWLock<ExecutionContext>>>>,
 }
@@ -89,6 +79,10 @@ impl ExecutionManager{
 }
 
 impl ExecutionManager{
+    fn CreateAppExecutionMap(&self,app_id:String){
+        self.application_execution_context.ex
+    }
+    
     async fn CreateExecutionContext(&self,app_id:String)->(String, CancellationToken){
         let execution_id = uuid::Uuid::new_v4().to_string();
         let cancellation_token = CancellationToken::new();
@@ -291,9 +285,9 @@ struct SequenceExecutionContext{
 
 #[derive(Clone)]
 pub struct Tester {  
-    pub tester_id:u64,
+    pub tester_id:String,
     pub client: reqwest::Client,
-    pub sequence_state: Arc<tokio::sync::Mutex<SequenceState>>,
+    pub sequence_state: Arc<TokioRWLock<SequenceState>>,
     pub websocket_manager: Arc<TokioRWLock<HashMap<String, Arc<TokioRWLock<WsConnection>>>>>,
 }
 
@@ -328,10 +322,38 @@ struct ActionContext {
 
 
 struct AppTesterContext{
-    
+    app_id:String,
+    mode:String,
+    tester_id:String
 }
 
 struct TesterProvider{
     app_context:HashMap<String,AppTesterContext>,
     tester:HashMap<String,Tester>
+}
+
+impl TesterProvider{
+
+    async fn CreateAppTesterContext(&self, app_id: String, tester_id: String) {
+        let tester_context = AppTesterContext {
+            app_id: app_id.clone(),
+            mode: "default".to_string(),
+            tester_id,
+        };
+
+        self.app_context.insert(app_id, tester_context);
+    }
+
+    async fn CreateTester(&self, tester_id: String) {
+        let tester = Tester {
+            tester_id: tester_id.clone(),
+            client: reqwest::Client::new(),
+            sequence_state: Arc::new(TokioRWLock::new(SequenceState::new())),
+            websocket_manager: Arc::new(TokioRWLock::new(HashMap::new())),
+        };
+
+        self.tester.insert(tester_id, tester);
+    }
+
+    
 }
