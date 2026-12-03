@@ -60,19 +60,10 @@ pub fn convert_children(children: Vec<Application::applciation::Application>) ->
 
 
 #[tauri::command]
-pub fn get_applications(state: tauri::State<'_, AppState>, app_ids: Vec<String>) -> Response {
-    let db = match state.db.lock() {
-        Ok(db) => db,
-        Err(e) => {
-            return Response {
-                success: false,
-                data: serde_json::Value::Null,
-                error: e.to_string(),
-            };
-        }
-    };
+pub async fn get_applications(state: tauri::State<'_, AppState>, app_ids: Vec<String>) -> Response {
+    let db =  &state.db;
 
-    let applications = match state.application_obj.get_applications_by_ids(&db, app_ids) {
+    let applications=match db.application_obj.get_applications_by_ids(app_ids).await{
         Ok(apps) => apps,
         Err(e) => {
             return Response {
@@ -86,7 +77,7 @@ pub fn get_applications(state: tauri::State<'_, AppState>, app_ids: Vec<String>)
     let mut results = Vec::new();
 
     for app in applications {
-        let actions = match state.action_obj.get_actions(&db, app.actions.clone()) {
+        let actions = match db.action_obj.get_actions(app.actions.clone()).await {
             Ok(actions) => actions,
             Err(e) => {
                 return Response {
@@ -99,10 +90,10 @@ pub fn get_applications(state: tauri::State<'_, AppState>, app_ids: Vec<String>)
 
         let mut action_info = Vec::new();
 
-        for action in actions {
-            let action_name = match action.action_type.as_str() {
+        for (action_id,action_type) in actions {
+            let action_name = match action_type.as_str() {
                 "http" => {
-                    match state.action_obj.get_http_action(&db, action.action_id.as_str()) {
+                    match db.action_obj.get_http_action(action_id.clone()).await {
                         Ok(http_action) => http_action.action_name,
                         Err(e) => {
                             return Response {
@@ -115,7 +106,7 @@ pub fn get_applications(state: tauri::State<'_, AppState>, app_ids: Vec<String>)
                 }
 
                 "ws" => {
-                    match state.action_obj.get_ws_action(&db, action.action_id.as_str()) {
+                    match db.action_obj.get_ws_action(action_id.clone()).await {
                         Ok(ws_action) => ws_action.action_name,
                         Err(e) => {
                             return Response {
@@ -127,17 +118,17 @@ pub fn get_applications(state: tauri::State<'_, AppState>, app_ids: Vec<String>)
                     }
                 }
 
-                _ => action.action_type.clone(),
+                _ => action_type.clone(),
             };
 
             action_info.push(ActionInfo {
-                id: action.action_id,
+                id: action_id,
                 name: action_name,
-                action_type: action.action_type,
+                action_type: action_type,
             });
         }
 
-        let sequences = match state.sequnce_obj.get_sequences(&db, app.sequences.clone()) {
+        let sequences = match db.sequence_obj.get_sequences(app.sequences.clone()).await {
             Ok(sequences) => sequences,
             Err(e) => {
                 return Response {
@@ -148,7 +139,7 @@ pub fn get_applications(state: tauri::State<'_, AppState>, app_ids: Vec<String>)
             }
         };
 
-        let children = match state.application_obj.get_applications_by_ids(&db, app.children.clone()) {
+        let children = match db.application_obj.get_applications_by_ids(app.children.clone()).await {
             Ok(children) => children,
             Err(e) => {
                 return Response {

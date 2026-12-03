@@ -1,25 +1,29 @@
 
-use std::path::Path;
 
-use rusqlite::{Connection, Result};
+use deadpool_sqlite::rusqlite::{self, Connection, Result};
 
-pub fn init_db(db_path: impl AsRef<Path>) -> Result<Connection> {
-    let db = Connection::open(db_path)?;
+use crate::db::DB;
 
-    db.execute_batch("PRAGMA foreign_keys = ON;")?;
+pub async fn init_db() -> Result<(), Box<dyn std::error::Error>> {
+    let conn = DB.sql_pool.get().await?;
 
-    init_tables(&db)?;
-    initialize_global_env(&db)?;
-    initialize_global_app(&db)?;
+    conn.interact(|db| {
+        init_tables(db)?;
+        initialize_global_env(db)?;
+        initialize_global_app(db)?;
 
-    Ok(db)
+        Ok::<(), rusqlite::Error>(())
+    })
+    .await??;
+
+    Ok(())
 }
 
 pub fn initialize_global_app(db: &Connection) -> Result<()> {
     let query = "
         INSERT OR IGNORE INTO applications
-        (id, name, parent_app_id, environment_id, action_ids, sequence_ids, children)
-        VALUES ('0', 'GLOBAL', '0', '0', '[]', '[]', '[]')
+        (id, name, parent_app_id, environment_id, action_ids, sequence_ids, children, context)
+        VALUES ('0', 'GLOBAL', '0', '0', '[]', '[]', '[]', '{}')
     ";
 
     db.execute(query, [])?;
@@ -29,8 +33,8 @@ pub fn initialize_global_app(db: &Connection) -> Result<()> {
 pub fn initialize_global_env(db: &Connection) -> Result<()> {
     let query = "
         INSERT OR IGNORE INTO environments
-        (environment_id, environment_name, keys_values)
-        VALUES ('0', 'GLOBAL', '{}')
+        (environment_id, app_id, environment_name, keys_values)
+        VALUES ('0', '0', 'GLOBAL', '{}')
     ";
 
     db.execute(query, [])?;
@@ -115,7 +119,10 @@ pub fn create_sequences_table(db: &Connection) -> Result<()> {
             sequence_id TEXT PRIMARY KEY,
             app_id TEXT NOT NULL,
             sequence_name TEXT NOT NULL,
-            action_ids TEXT NOT NULL DEFAULT '[]'
+            actions TEXT NOT NULL DEFAULT '[]',
+            root_sequences TEXT NOT NULL DEFAULT '{}',
+            sub_sequences TEXT NOT NULL DEFAULT '{}',
+            next TEXT
         )
     ";
 
