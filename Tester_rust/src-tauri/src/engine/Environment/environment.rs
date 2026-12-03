@@ -1,17 +1,15 @@
 
-// use rusqlite::Connection;
-// use serde::{Deserialize, Serialize};
-// use serde_json::value::RawValue;
-// use serde_json::Value;
-// use std::collections::HashMap;
-// use std::error::Error;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
-// #[derive(Debug, Serialize, Deserialize)]
-// pub struct Environment {
-//     pub environment_id: String,
-//     pub environment_name: String,
-//     pub keys_values: HashMap<String, String>,
-// }
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Environment {
+    pub environment_id: String,
+    pub environment_name: String,
+    pub app_id: String,
+
+    pub keys_values: HashMap<String, serde_json::Value>,
+}
 
 // impl Environment {
 //     pub fn create_environment(db: &Connection, environment_name: &str) -> Result<Self, Box<dyn Error>> {

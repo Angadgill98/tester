@@ -1,19 +1,11 @@
 
-use std::path::Path;
 
-use deadpool_sqlite::{Config, Pool, Runtime};
 use deadpool_sqlite::rusqlite::{self, Connection, Result};
 
-use crate::db::Database;
+use crate::db::DB;
 
-pub async fn init_db(db_path: impl AsRef<Path>) -> Result<Database, Box<dyn std::error::Error>> {
-
-    let db_path = db_path.as_ref().to_str()
-            .ok_or("Invalid database path")?;
-    
-    let database = Database::new(db_path.as_ref());
-    
-    let conn = database.sql_pool.get().await?;
+pub async fn init_db() -> Result<(), Box<dyn std::error::Error>> {
+    let conn = DB.sql_pool.get().await?;
 
     conn.interact(|db| {
         init_tables(db)?;
@@ -24,14 +16,14 @@ pub async fn init_db(db_path: impl AsRef<Path>) -> Result<Database, Box<dyn std:
     })
     .await??;
 
-    Ok(database)
+    Ok(())
 }
 
 pub fn initialize_global_app(db: &Connection) -> Result<()> {
     let query = "
         INSERT OR IGNORE INTO applications
-        (id, name, parent_app_id, environment_id, action_ids, sequence_ids, children)
-        VALUES ('0', 'GLOBAL', '0', '0', '[]', '[]', '[]')
+        (id, name, parent_app_id, environment_id, action_ids, sequence_ids, children, context)
+        VALUES ('0', 'GLOBAL', '0', '0', '[]', '[]', '[]', '{}')
     ";
 
     db.execute(query, [])?;
@@ -41,8 +33,8 @@ pub fn initialize_global_app(db: &Connection) -> Result<()> {
 pub fn initialize_global_env(db: &Connection) -> Result<()> {
     let query = "
         INSERT OR IGNORE INTO environments
-        (environment_id, environment_name, keys_values)
-        VALUES ('0', 'GLOBAL', '{}')
+        (environment_id, app_id, environment_name, keys_values)
+        VALUES ('0', '0', 'GLOBAL', '{}')
     ";
 
     db.execute(query, [])?;

@@ -12,5 +12,11 @@ pub struct Application {
     pub actions: Vec<String>,
     pub sequences: Vec<String>,
     pub children: Vec<String>,
+    pub context:Application_execution_context
+}
+
+
+#[derive(Serialize, Deserialize,Clone)]
+pub struct ApplicationExecutionContext{
 }
 

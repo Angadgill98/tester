@@ -3,12 +3,7 @@ mod init;
 mod frontend;
 mod db;
 
-use tauri::Manager;
-use crate::db::Database;
-
-pub struct AppState {
-    pub db: Database,
-}
+use crate::db::DB;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -22,15 +17,9 @@ pub fn run() {
                 )?;
             }
 
-            let db_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../testflow.db");
-
-            let db = tauri::async_runtime::block_on(
-                init::init_db(db_path)
-            )?;
-
-            app.manage(AppState { db });
-
+            // Initialize DB on first access
+            let _ = &*DB;
+            tauri::async_runtime::block_on(init::init_db())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

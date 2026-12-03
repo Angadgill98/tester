@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use deadpool_sqlite::{Config, Pool, Runtime, rusqlite};
 
-use crate::engine::{Action::{HttpAction::{HttpAction, HttpActionOpts}, WsAction::{WSAction, WSMessage, WSOpts}}, Application::applciation::Application, Sequence::sequence::{Sequence, SubSequence}};
+use crate::engine::{Action::{HttpAction::{HttpAction, HttpActionOpts}, WsAction::{WSAction, WSMessage, WSOpts}}, Application::applciation::{Application, ApplicationExecutionContext}, Environment::environment::Environment, Sequence::sequence::{Sequence, SubSequence}};
 
 
 
@@ -17,6 +17,10 @@ pub struct Database{
     
 }
 
+use std::sync::LazyLock;
+pub static DB: LazyLock<Database> = LazyLock::new(|| {
+    Database::new("testflow.db")
+});
 
 impl Database {
     pub fn new(db_path: &str) -> Self {
@@ -535,8 +539,6 @@ impl ActionRepo{
 }
 
 
-
-
 struct SequenceRepo{
     pool: Pool,
 }
@@ -808,7 +810,7 @@ impl SequenceRepo {
     }
 
 
-    }
+}
 
 
 struct ApplicationRepo{
@@ -830,6 +832,8 @@ impl ApplicationRepo{
         let actions: Vec<String> = Vec::new();
         let sequences: Vec<String> = Vec::new();
         let children: Vec<String> = Vec::new();
+
+        let context = ApplicationExecutionContext{};
     
         let actions_json = serde_json::to_string(&actions)
             .map_err(|e| e.to_string())?;
@@ -839,6 +843,9 @@ impl ApplicationRepo{
     
         let children_json = serde_json::to_string(&children)
             .map_err(|e| e.to_string())?;
+
+        let context_json = serde_json::to_string(&context)
+                .map_err(|e| e.to_string())?;
     
         let id = app_id.clone();
         let name = app_name.clone();
@@ -849,8 +856,8 @@ impl ApplicationRepo{
         db.interact(move |conn| {
             conn.execute(
                 "INSERT INTO applications
-                 (id, name, parent_app_id, action_ids, sequence_ids, children)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                (id, name, parent_app_id, action_ids, sequence_ids, children, context)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 (
                     &id,
                     &name,
@@ -858,6 +865,7 @@ impl ApplicationRepo{
                     &actions_json,
                     &sequences_json,
                     &children_json,
+                    &context_json,
                 ),
             )
         })
@@ -873,6 +881,7 @@ impl ApplicationRepo{
             actions,
             sequences,
             children,
+            context
         })
     }
 
@@ -882,7 +891,7 @@ impl ApplicationRepo{
         let result = db.interact(move |conn| {
             conn.query_row(
                 "SELECT id, name, parent_app_id, environment_id,
-                        action_ids, sequence_ids, children
+                        action_ids, sequence_ids, children, context
                  FROM applications
                  WHERE id = ?1",
                 [&app_id],
@@ -895,6 +904,8 @@ impl ApplicationRepo{
                         row.get::<_, String>(4)?,
                         row.get::<_, String>(5)?,
                         row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                        
                     ))
                 },
             )
@@ -911,6 +922,7 @@ impl ApplicationRepo{
             actions_json,
             sequences_json,
             children_json,
+            context_json
         ) = result;
     
         Ok(Application {
@@ -921,6 +933,7 @@ impl ApplicationRepo{
             actions: serde_json::from_str(&actions_json).map_err(|e| e.to_string())?,
             sequences: serde_json::from_str(&sequences_json).map_err(|e| e.to_string())?,
             children: serde_json::from_str(&children_json).map_err(|e| e.to_string())?,
+            context: serde_json::from_str(&context_json).map_err(|e| e.to_string())?,
         })
     }
 
@@ -958,6 +971,7 @@ impl ApplicationRepo{
                         row.get::<_, String>(4)?,
                         row.get::<_, String>(5)?,
                         row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
                     ))
                 },
             )?;
@@ -978,6 +992,7 @@ impl ApplicationRepo{
             actions_json,
             sequences_json,
             children_json,
+            context_json
         ) in rows
         {
             applications.push(Application {
@@ -988,6 +1003,7 @@ impl ApplicationRepo{
                 actions: serde_json::from_str(&actions_json).map_err(|e| e.to_string())?,
                 sequences: serde_json::from_str(&sequences_json).map_err(|e| e.to_string())?,
                 children: serde_json::from_str(&children_json).map_err(|e| e.to_string())?,
+                context: serde_json::from_str(&context_json).map_err(|e| e.to_string())?,
             });
         }
     
@@ -1046,7 +1062,96 @@ impl ApplicationRepo{
 
 
 
+struct EnvironmentRepo{
+    pool: Pool,
+}
 
+impl EnvironmentRepo {
+    fn new(pool: Pool) -> Self {
+        Self {
+            pool,
+        }
+    }
+}
 
+impl EnvironmentRepo{
+    
+    pub async fn create_environment(&self,app_id:String,environment_name:String) -> Result<Environment, String> {
+        let environment_id = uuid::Uuid::new_v4().to_string();
+        
+        let keys_values: HashMap<String, serde_json::Value> = HashMap::new();
+    
+        let keys_values_json = serde_json::to_string(&keys_values)
+            .map_err(|e| e.to_string())?;
+    
+        let id = environment_id.clone();
+        let app = app_id.clone();
+        let name = environment_name.clone();
+    
+        let db = self.pool.get().await.map_err(|e| e.to_string())?;
+    
+        db.interact(move |conn| {
+            conn.execute(
+                "INSERT INTO environments
+                    (environment_id, app_id, environment_name, keys_values)
+                    VALUES (?1, ?2, ?3, ?4)",
+                (&id, &app, &name, &keys_values_json),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    
+        Ok(Environment {
+            environment_id,
+            app_id,
+            environment_name,
+            keys_values,
+        })
+    }
+
+    pub async fn update_environment(&self,environment: Environment,) -> Result<usize, String> {
+    
+        let keys_values_json = serde_json::to_string(&environment.keys_values)
+            .map_err(|e| e.to_string())?;
+    
+        let db = self.pool.get().await.map_err(|e| e.to_string())?;
+    
+        db.interact(move |conn| {
+            conn.execute(
+                "UPDATE environments
+                 SET app_id = ?1,
+                     environment_name = ?2,
+                     keys_values = ?3
+                 WHERE environment_id = ?4",
+                (
+                    &environment.app_id,
+                    &environment.environment_name,
+                    &keys_values_json,
+                    &environment.environment_id,
+                ),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
+
+    pub async fn delete_environment(&self,environment_id: String,) -> Result<usize, String> {
+    
+        let db = self.pool.get().await.map_err(|e| e.to_string())?;
+    
+        db.interact(move |conn| {
+            conn.execute(
+                "DELETE FROM environments WHERE environment_id = ?1",
+                [&environment_id],
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
+
+}
 
 
