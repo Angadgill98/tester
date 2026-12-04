@@ -36,7 +36,6 @@ pub struct Cookie {
 }
 
 
-
 type TokioRWLock<T> = tokio::sync::RwLock<T>;
 
 struct ExecutionManager {
@@ -53,8 +52,8 @@ impl ExecutionManager{
                 .read()
                 .await
                 .get(&execution_id)
-                .cloned();
-        
+                .cloned(); 
+         
         if let Some(execution_context) = execution_context {
             let mut context = execution_context.write().await;
     
