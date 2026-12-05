@@ -1,12 +1,12 @@
 use std::{collections::HashMap, sync::{Arc, LazyLock}};
 use serde_json::Value;
-use tokio::net::TcpStream;
+use tokio::{net::TcpStream, spawn};
 use tokio_tungstenite::{
     WebSocketStream,
     MaybeTlsStream,
 };
 
-use crate::engine::Execution::Execution::SequenceExecutionContext;
+use crate::{db::DB, engine::{Action::{HttpAction::HttpAction, WsAction::WSAction}, Execution::Execution::{ActionContext, SequenceExecutionContext}}};
 
 type TokioRWLock<T> = tokio::sync::RwLock<T>;
 
@@ -104,13 +104,78 @@ impl TesterManager{
 
 impl Tester{
     pub async fn ExecuteSequence(&mut self,sequence_context:&mut SequenceExecutionContext){
-        for (sequence_id,sequence) in sequence_context.sequences{
-            let sequence_lock=sequence.write().await;
-            sequence_lock.
+        for (sequence_id,sequence_ctx) in &sequence_context.sequences{
+            let sequence_lock=sequence_ctx.write().await;
+            let sequence;
+            match DB.sequence_obj.get_sequence(sequence_id.clone()).await{
+              Ok(seq)=>{
+                  sequence=seq;
+              }  
+              Err(e)=>{
+                  continue;
+              }
+            };
+            sequence_ctx.write().await.root_visited.insert(sequence.sequence_id.clone(),sequence.sequence_id.clone() );
+            for (sequence_id,_) in &sequence_ctx.read().await.root_sub_sequence{
+                if let Some(root_sub_sequence_ctx)=sequence_ctx.read().await.sub_sequences.get(sequence_id){
+                    let sub_ctx_clone=root_sub_sequence_ctx.clone();
+                    tokio::spawn(async move{//all root sub seq will start execiting
+                        let sub_guard=sub_ctx_clone.read().await;
+                        if sub_guard.inorder {//if true execute sequentailly ,false spawn task 
+                            for action_context in &sub_guard.action_context{
+                                
+                            }
+                        }else{
+                            tokio::spawn(async move {
+                                
+                            });
+                        }
+                    });
+                    
+                }
+            }
         }
     }
 
-    fn prep_sequence_query(){
+    fn execute_root_sequence(&mut self){
+        
+    }
+
+    async fn execute_action(&mut self,action_context:&ActionContext){
+        match action_context.action_type.as_str() {
+            "http"=>{
+                let http_action;
+                match DB.action_obj.get_http_action(action_context.action_id.clone()).await {
+                    Ok(action)=>{
+                        http_action=action;
+                    }
+                    Err(e)=>{
+                        
+                    }
+                };
+            }
+            "ws"=>{
+                let ws_action;
+                match DB.action_obj.get_http_action(action_context.action_id.clone()).await {
+                    Ok(action)=>{
+                        ws_action=action;
+                    }
+                    Err(e)=>{
+                        
+                    }
+                };
+            }
+            _=>{
+                
+            }
+        }
+    }
+
+    fn execute_http_action(&mut self,http_action:&HttpAction){
+        
+    }
+
+    fn prep_sequence_query(&mut self,ws_action:&WSAction){
         
     }
 }

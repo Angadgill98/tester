@@ -104,7 +104,7 @@ func BuildInsertQuery(table string, data map[string]any, returningColumns []stri
         placeholders = append(placeholders, "?")
         values = append(values, value)
     }
-
+ 
     query := fmt.Sprintf(
         "INSERT INTO %s (%s) VALUES (%s)",
         table,

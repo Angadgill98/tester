@@ -1,0 +1,16 @@
+wails dev
+
+
+GDK_BACKEND=x11 wails dev -tags webkit2_41
+
+
+WEBKIT_DISABLE_COMPOSITING_MODE=1 GDK_BACKEND=wayland wails dev -tags webkit2_41
+
+
+
+wails dev -tags webkit2_41
+
+
+npm run tauri dev
+
+npx tauri dev
