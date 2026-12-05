@@ -19,6 +19,10 @@ export let HttpClasses={
 
   http_opts: "http-opts",
   http_opts_tab: "http-opts-tab",
+  http_opts_field:"http-opts-field",
+  http_rows_first: "http_rows_first",
+  http_rows_second: "http_rows_second",
+  http_rows_third:"http_rows_third",
   
   
   

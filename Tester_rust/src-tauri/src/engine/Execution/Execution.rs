@@ -257,12 +257,12 @@ impl SequenceContext{
 }
 
 #[derive(Clone)]
-struct SubSequenceContext{
-    sub_id:String,
-    sub_name:String,
-    inorder:bool,
-    action_context: Vec<ActionContext>,
-    cancellation_token: tokio_util::sync::CancellationToken,
+pub struct SubSequenceContext{
+    pub sub_id:String,
+    pub sub_name:String,
+    pub inorder:bool,
+    pub action_context: Vec<ActionContext>,
+    pub cancellation_token: tokio_util::sync::CancellationToken,
 }
 
 impl SubSequenceContext{
@@ -287,10 +287,10 @@ impl SubSequenceContext{
 }
 
 #[derive(Clone)]
-struct ActionContext{
-    action_id: String,
-    action_type: String,
-    cancellation_token: tokio_util::sync::CancellationToken,
+pub struct ActionContext{
+    pub action_id: String,
+    pub action_type: String,
+    pub cancellation_token: tokio_util::sync::CancellationToken,
 }
 
 impl ActionContext{

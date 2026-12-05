@@ -64,3 +64,51 @@
     flex-direction: row;
     background-color: lavender;
 }
+
+
+.http-opts-field{
+    display: flex;
+    flex-direction: column;
+    gap:10px;
+
+    box-sizing: border-box;
+    
+    background-color:lawngreen;
+}
+
+
+.http_rows_first{
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    box-sizing: border-box;
+
+    padding: 10px;
+    gap:20px;
+
+    
+    background-color: navy;
+}
+
+.http_rows_second{
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    box-sizing: border-box;
+
+    padding: 10px;
+    
+
+    
+    background-color: maroon;
+}
+
+.http_rows_third{
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    box-sizing: border-box;
+
+    
+    background-color: silver;
+}
