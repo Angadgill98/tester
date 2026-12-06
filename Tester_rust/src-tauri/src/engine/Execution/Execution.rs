@@ -2,7 +2,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use tokio_util::sync::CancellationToken;
 
-use crate::{db::Database, engine::{Action::action::Action, Cache::Cache::GLOBAL_CACHE, Execution::Tester::TESTER_MANAGER, Sequence::sequence::SubSequence}};
+use crate::{db::Database, engine::{Action::action::Action, Cache::Cache::GLOBAL_CACHE, Execution::Tester::Tester{self, TESTER_MANAGER,T}, Sequence::sequence::SubSequence}};
 
 
 
@@ -13,7 +13,6 @@ type TokioRWLock<T> = tokio::sync::RwLock<T>;
 struct ExecutionManager {
     application_execution_context:  HashMap<String, Vec<String>>,//appid and hte executiosn it currently has
     execution_context: HashMap<String,Arc<ExecutionContext>>,
-    cancelled_tokens:HashMap<String,CancellationToken>,
 }
 
 impl ExecutionManager {
@@ -22,7 +21,6 @@ impl ExecutionManager {
         Self{
             application_execution_context:HashMap::new(),
             execution_context:HashMap::new(),
-            cancelled_tokens:HashMap::new(),
         }
     }
 
@@ -44,51 +42,55 @@ impl ExecutionManager {
         }
     }
 
-    async fn register_cancellation_tokens(&mut self, execution: &ExecutionContext) {
-        // Register the main execution token
-        self.cancelled_tokens.insert(
-            execution.execution_id.clone(),
-            execution.cancellation_token.clone(),
-        );
+    pub async fn execute_context(&self,context_id:String){
+        let execution_context = match self.execution_context.get(&context_id) {
+            Some(ctx) => Arc::clone(ctx),
+            None => return,
+        };
+
+        match execution_context.context_type.as_str() {
+            "sequence"=>{
+                let context_type = {
+                    let guard = execution_context.specialized_context.read().await;
+                    guard.clone()
+                };
         
-        // Register specialized context tokens
-            
-    
-            match &*execution.specialized_context.read().await {
-                ExecutionContextType::SequenceExecutionContext(sequence_ctx) => {
-                    let tokens = sequence_ctx.collect_cancellation_tokens().await;
-    
-                    for token in tokens {
-                        self.cancelled_tokens.insert(
-                            execution.execution_id.clone(),
-                            token,
-                        );
-                    }
+                if let ExecutionContextType::SequenceExecutionContext(specialized_context) = context_type {
+                    let tester = TESTER_MANAGER.write().await.provide_tester_seq();
+                    let context=Arc::new(TokioRWLock::new(specialized_context));
+                    Tester::execute_sequence_execution_ctx(tester,context.clone()).await;
+                    let mut guard = execution_context.specialized_context.write().await;
+                    *guard = ExecutionContextType::SequenceExecutionContext(specialized_context);
                 }
             }
-    }
-    
-    pub async fn execute_context(&mut self,execution_id:String)-> Result<(), String> {
-        let execution_context=self.execution_context.get(&execution_id).cloned();//this clones the optionad nt the arc insde it so we ge the arc copy also
-        if let Some(execution_context)=execution_context{
-            execution_context.execute_context();
-            
-            Ok(())
-        }else {
-            Err("Execution not started: Execution with id not found".to_string())
+            _=>{
+                
+            }
+        }
+       
+        let mut guard = execution_context.specialized_context.write().await;
+        
+        match &mut *guard {
+            ExecutionContextType::SequenceExecutionContext(specialized_context) => {
+                // Handle sequence execution
+                let tester=TESTER_MANAGER.write().await.provide_tester_seq();
+                let ctx=Arc::new(TokioRWLock::new(specialized_context.clone()));
+                Tester::execute_sequence_execution_ctx(tester,ctx.clone());
+                let updated_special_context=ExecutionContextType::SequenceExecutionContext(specialized_context.clone());
+                
+            }
         }
     }
-
 }
 
 
 #[derive(Clone)]
-struct ExecutionContext{
-    execution_id:String,
-    app_id:String,
-    cancellation_token: tokio_util::sync::CancellationToken,
-    context_type:String,
-    specialized_context:Arc<TokioRWLock<ExecutionContextType>>,
+pub struct ExecutionContext{
+    pub execution_id:String,
+    pub app_id:String,
+    pub cancellation_token: tokio_util::sync::CancellationToken,
+    pub context_type:String,
+    pub specialized_context:Arc<TokioRWLock<ExecutionContextType>>,
 }
 
 impl ExecutionContext {
@@ -102,26 +104,9 @@ impl ExecutionContext {
         };
         execution_context
     }
-
-    async fn execute_context(self:Arc<Self>){
-
-        tokio::spawn(async move {
-            let mut ctx = self.specialized_context.write().await;
-            
-            match &mut *ctx {
-                ExecutionContextType::SequenceExecutionContext(sequence_ctx) => {
-                    let tester=TESTER_MANAGER.write().await.provide_tester_temp_seq(self.app_id.clone());
-                    // Execute sequence context
-                    tester.write().await.ExecuteSequence(sequence_ctx);
-                }
-            }
-        });
-       
-        
-    }
 }
 #[derive(Clone)]
-enum ExecutionContextType{
+pub enum ExecutionContextType{
     SequenceExecutionContext(SequenceExecutionContext)
 }
 
@@ -130,6 +115,7 @@ pub struct SequenceExecutionContext{
     pub visited_sequences:HashMap<String,String>,
     pub sequence_id:String,
     pub sequences:HashMap<String,Arc<TokioRWLock<SequenceContext>>>,
+    pub order_of_execution:Vec<String>
     // tester_id:Option<String>
 }
 
@@ -142,6 +128,7 @@ impl SequenceExecutionContext {
             visited_sequences: HashMap::new(),
             sequence_id: sequence_id.clone(),
             sequences: HashMap::new(),
+            order_of_execution:Vec::new(),
             // tester_id:None
         };
 
@@ -163,6 +150,8 @@ impl SequenceExecutionContext {
                 current_sequence_id.clone(),
             );
 
+            context.order_of_execution.push(current_sequence_id.clone());
+            
             context.sequences.insert(current_sequence_id, Arc::new(TokioRWLock::new(seq_context)));
 
             next_sequence_id = next_id;
@@ -171,37 +160,16 @@ impl SequenceExecutionContext {
         Ok(context)
     }
 
-    async fn collect_cancellation_tokens(&self) -> Vec<CancellationToken> {
-        let mut tokens = Vec::new();
-
-        for sequence in self.sequences.values() {
-            tokens.push(sequence.read().await.cancellation_token.clone());
-
-            for sub_sequence in sequence.read().await.sub_sequences.values() {
-                tokens.push(sub_sequence.read().await.cancellation_token.clone());
-
-                for action in &sub_sequence.read().await.action_context {
-                    tokens.push(action.cancellation_token.clone());
-                }
-            }
-        }
-
-        tokens
-    }
-
-    fn execute_sequence(self:&mut Self){
-        
-    }
 }
 
 #[derive(Clone)]
-struct SequenceContext{
+pub struct SequenceContext{
     pub sequence_id:String,
     pub sequence_name:String,
 
     pub root_visited:HashMap<String,String>,
 
-    pub root_sub_sequence:HashMap<String,String>,
+    pub root_sub_sequence:HashMap<String,Vec<String>>,//use this for order of executionas it dosent matter
     pub sub_sequences:HashMap<String,Arc<TokioRWLock<SubSequenceContext>>>,
 
     pub cancellation_token: tokio_util::sync::CancellationToken,
@@ -238,18 +206,39 @@ impl SequenceContext{
             sequence_id,
             sequence_name: sequence.sequence_name,
             root_visited: HashMap::new(),
-            root_sub_sequence: sequence.root_sequences.clone(),
+            root_sub_sequence: HashMap::new(),
             sub_sequences: HashMap::new(),
             cancellation_token: CancellationToken::new(),
             next_sequences: next_sequence_id.clone(),
             completed: false,
         };
 
-        for (key, sub_sequence) in sequence.sub_sequences {
-            let sub_context =
-                SubSequenceContext::create_sub_sequence(sub_sequence,db).await?;
+        // for (key, sub_sequence) in sequence.sub_sequences {
+        //     let sub_context =
+        //         SubSequenceContext::create_sub_sequence(sub_sequence,db).await?;
 
-            context.sub_sequences.insert(key, Arc::new(TokioRWLock::new(sub_context)));
+        //     context.sub_sequences.insert(key, Arc::new(TokioRWLock::new(sub_context)));
+        // }
+
+        for (root_id, _) in &sequence.root_sequences {
+            let mut current_id = Some(root_id.clone());
+            let mut ordered_sub_sequences = Vec::new();
+        
+            while let Some(sub_id) = current_id {
+                let sub_sequence = match sequence.sub_sequences.get(&sub_id) {
+                    Some(sub) => sub,
+                    None => break,
+                };
+        
+                ordered_sub_sequences.push(sub_id);
+        
+                current_id = sub_sequence.next.clone();
+            }
+        
+            context.root_sub_sequence.insert(
+                root_id.clone(),
+                ordered_sub_sequences,
+            );
         }
 
         Ok((context, next_sequence_id))
@@ -262,6 +251,7 @@ pub struct SubSequenceContext{
     pub sub_name:String,
     pub inorder:bool,
     pub action_context: Vec<ActionContext>,
+    pub next:Option<String>,
     pub cancellation_token: tokio_util::sync::CancellationToken,
 }
 
@@ -272,6 +262,7 @@ impl SubSequenceContext{
             sub_name: sub_sequence.name,
             inorder:sub_sequence.order,
             action_context: Vec::new(),
+            next:sub_sequence.next,
             cancellation_token: CancellationToken::new(),
         };
 
