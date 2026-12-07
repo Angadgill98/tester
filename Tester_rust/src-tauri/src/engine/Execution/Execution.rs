@@ -2,7 +2,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use tokio_util::sync::CancellationToken;
 
-use crate::{db::Database, engine::{Action::action::Action, Cache::Cache::GLOBAL_CACHE, Execution::Tester::Tester{self, TESTER_MANAGER,T}, Sequence::sequence::SubSequence}};
+use crate::{db::Database, engine::{Action::action::Action, Cache::Cache::GLOBAL_CACHE, Execution::Tester::{TESTER_MANAGER, Tester}, Sequence::sequence::SubSequence}};
 
 
 
@@ -57,10 +57,22 @@ impl ExecutionManager {
         
                 if let ExecutionContextType::SequenceExecutionContext(specialized_context) = context_type {
                     let tester = TESTER_MANAGER.write().await.provide_tester_seq();
-                    let context=Arc::new(TokioRWLock::new(specialized_context));
-                    Tester::execute_sequence_execution_ctx(tester,context.clone()).await;
+                
+                    let context = Arc::new(TokioRWLock::new(specialized_context));
+                
+                    Tester::execute_sequence_execution_ctx(
+                        tester,
+                        Arc::clone(&context),
+                    ).await;
+                
+                    let updated_context = {
+                        let guard = context.read().await;
+                        guard.clone()
+                    };
+                
                     let mut guard = execution_context.specialized_context.write().await;
-                    *guard = ExecutionContextType::SequenceExecutionContext(specialized_context);
+                
+                    *guard = ExecutionContextType::SequenceExecutionContext(updated_context);
                 }
             }
             _=>{

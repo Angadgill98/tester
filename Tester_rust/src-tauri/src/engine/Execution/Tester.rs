@@ -166,6 +166,21 @@ impl Tester{
     async fn execute_sequence(tester:Arc<TokioRWLock<Self>>,sequence_context:Arc<TokioRWLock<SequenceContext>>){
         let chain=Tester::get_sub_seq_chain(sequence_context.clone()).await;
         for sub_chain in chain {
+            // save root_sub as visited
+            /////////////////////////////////////////////////////
+            {
+                let Some(first_sub_context) = sub_chain.first() else {
+                        continue;
+                    };
+                
+                let guard = first_sub_context.read().await;
+                let root_id =guard.sub_id.clone();
+                sequence_context.write().await.root_visited.insert(root_id.clone(), root_id.clone());
+                drop(guard);
+            }
+            /////////////////////////////////////////////////////
+            
+            
             let tester=tester.clone();
             tokio::spawn(async move{
                 Tester::execute_sub_sequences(tester, sub_chain)
@@ -180,33 +195,41 @@ impl Tester{
             Some(first) => first.read().await.inorder,
             None => return,
         };
+
+        for sub_context in sub_sequence {
+            let action_contexts = {
+                let guard = sub_context.read().await;
+                guard.action_context.clone()
+            };
     
-        if inorder {
-            // Execute sequentially
-            for sub_ctx in sub_sequence {
-                
-            }
-        } else {
-            // Execute concurrently
-            let mut tasks = tokio::task::JoinSet::new();
+            if inorder {
+                // Execute actions sequentially
+                for action_context in action_contexts {
+                    Tester::execute_action_ctx(Arc::clone(&tester),&action_context).await;
+                }
+            } else {
+                // Execute actions concurrently
+                let mut tasks = tokio::task::JoinSet::new();
     
-            for sub_ctx in sub_sequence {
-                let tester = Arc::clone(&tester);
+                for action_context in action_contexts {
+                    let tester = Arc::clone(&tester);
     
-                tasks.spawn(async move {
-               
-                });
-            }
+                    tasks.spawn(async move {
+                        Tester::execute_action_ctx(tester,&action_context).await;
+                    });
+                }
     
-            while let Some(result) = tasks.join_next().await {
-                if let Err(e) = result {
-                    eprintln!("Subsequence task failed: {e}");
+                while let Some(result) = tasks.join_next().await {
+                    if let Err(error) = result {
+                        eprintln!("Action task failed: {error}");
+                    }
                 }
             }
         }
+    
     }
     
-    async fn execute_action_ctx(&mut self,action_context:&ActionContext){
+    async fn execute_action_ctx(tester:Arc<TokioRWLock<Self>>,action_context:&ActionContext){
         match action_context.action_type.as_str() {
             "http"=>{
                 let http_action;
@@ -236,7 +259,7 @@ impl Tester{
         }
     }
 
-    fn execute_http_action(&mut self,http_action:&HttpAction){
+    fn execute_http_action(tester:Arc<TokioRWLock<Self>>,http_action:&HttpAction){
         
     }
 }
