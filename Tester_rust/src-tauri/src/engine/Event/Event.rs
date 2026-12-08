@@ -11,18 +11,19 @@ pub static EVENT_MANAGER: LazyLock<Arc<TokioRWLock<EventManager>>> =
     LazyLock::new(|| {
         Arc::new(TokioRWLock::new(EventManager {
             event_collector: HashMap::new(),
+            event_sender:HashMap::new()
         }))
     });
+    
 pub struct EventManager{
-    pub event_collector:HashMap<String,Arc<TokioRWLock<EventCollector>>>
+    event_collector:HashMap<String,Arc<TokioRWLock<EventCollector>>>,
+    event_sender: HashMap<String, tokio::sync::mpsc::Sender<Event>>,
 }
 
 impl EventManager {
-    pub fn create_event_collector(&mut self, collector_key: String) -> tokio::sync::mpsc::Sender<Event> {
-        let collector = EventCollector::new(collector_key.clone());
-    
-        let sender = collector.sender.clone();
-    
+    pub fn create_event_collector(&mut self, collector_key: String) {
+        let (collector,sender) = EventCollector::new(collector_key.clone());
+        
         let collector = Arc::new(TokioRWLock::new(collector));
     
         let collector_clone = Arc::clone(&collector);
@@ -32,45 +33,43 @@ impl EventManager {
                 let mut guard = collector_clone.write().await;
     
                 match guard.receiver.recv().await {
-                    Some(event) => {
-                        guard.events.push(event);
-                    }
+                    Some(event) => guard.events.push(event),
                     None => break,
                 }
             }
         });
     
-        self.event_collector.insert(
-            collector_key,
-            collector,
-        );
-    
-        sender
+        self.event_sender.insert(collector_key.clone(), sender);
+        self.event_collector.insert(collector_key, collector);
     }
-
+   
     pub fn create_event<T: Serialize>(message:String,data: T,event_key:String) -> Event {
         Event::new(message, data, event_key)
+    }
+
+    pub async fn get_sender(&self,collector_key:String)-> Option<tokio::sync::mpsc::Sender<Event>> {
+        self.event_sender.get(&collector_key).cloned()
     }
 }
 
 struct EventCollector {
     collector_key:String, 
     receiver: tokio::sync::mpsc::Receiver<Event>,
-    sender:tokio::sync::mpsc::Sender<Event>,
+    // sender:tokio::sync::mpsc::Sender<Event>,//moved in the manger itself
     events:Vec<Event>
 }
 
 impl EventCollector {
-    pub fn new(collector_key: String) -> Self {
-        let (sender, receiver) =
-            tokio::sync::mpsc::channel::<Event>(100);
-
-        Self {
+    pub fn new(collector_key: String) -> (Self, tokio::sync::mpsc::Sender<Event>) {
+        let (sender, receiver) = tokio::sync::mpsc::channel::<Event>(100);
+    
+        let collector = Self {
             collector_key,
-            sender,
             receiver,
             events: Vec::new(),
-        }
+        };
+    
+        (collector, sender)
     }
     
 }

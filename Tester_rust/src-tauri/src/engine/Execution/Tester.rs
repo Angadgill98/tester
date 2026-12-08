@@ -1,13 +1,13 @@
 use std::{collections::HashMap, sync::{Arc, LazyLock}};
 use serde_json::Value;
-use tokio::{net::TcpStream, spawn};
+use tokio::{net::TcpStream};
 use tokio_tungstenite::{
     WebSocketStream,
     MaybeTlsStream,
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{db::DB, engine::{Action::{HttpAction::HttpAction, WsAction::WSAction}, Execution::Execution::{ActionContext, ExecutionContext, ExecutionContextType, SequenceContext, SequenceExecutionContext, SubSequenceContext}}};
+use crate::{db::DB, engine::{Action::{HttpAction::HttpAction, WsAction::WSAction}, Execution::Execution::{ActionContext, SequenceContext, SequenceExecutionContext, SubSequenceContext}}};
 
 type TokioRWLock<T> = tokio::sync::RwLock<T>;
 
@@ -260,6 +260,10 @@ impl Tester{
     }
 
     fn execute_http_action(tester:Arc<TokioRWLock<Self>>,http_action:&HttpAction){
+        
+    }
+
+    fn execute_ws_action(tester:Arc<TokioRWLock<Self>>,ws_action:&WSAction){
         
     }
 }
