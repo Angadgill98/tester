@@ -3,6 +3,7 @@ use std::{collections::HashMap, sync::{Arc, LazyLock}};
 
 use serde::Serialize;
 use serde_json::Value;
+use tauri::Emitter;
 
 type TokioRWLock<T> = tokio::sync::RwLock<T>;
 
@@ -22,7 +23,7 @@ pub struct EventManager{
 
 impl EventManager {
     pub fn create_event_collector(&mut self, collector_key: String) {
-        let (collector,sender) = EventCollector::new(collector_key.clone());
+        let (collector,sender,mut receiver) = EventCollector::new(collector_key.clone());
         
         let collector = Arc::new(TokioRWLock::new(collector));
     
@@ -30,10 +31,11 @@ impl EventManager {
     
         tokio::spawn(async move {
             loop {
-                let mut guard = collector_clone.write().await;
-    
-                match guard.receiver.recv().await {
-                    Some(event) => guard.events.push(event),
+                let collector=Arc::clone(&collector_clone);
+                match receiver.recv().await {
+                    Some(event) => {
+                        collector.write().await.handle_event(event);
+                    },
                     None => break,
                 }
             }
@@ -43,8 +45,8 @@ impl EventManager {
         self.event_collector.insert(collector_key, collector);
     }
    
-    pub fn create_event<T: Serialize>(message:String,data: T,event_key:String) -> Event {
-        Event::new(message, data, event_key)
+    pub fn create_event<T: Serialize>(message:String,data: T,event_type:String) -> Event {
+        Event::new(message, data, event_type)
     }
 
     pub async fn get_sender(&self,collector_key:String)-> Option<tokio::sync::mpsc::Sender<Event>> {
@@ -54,45 +56,73 @@ impl EventManager {
 
 struct EventCollector {
     collector_key:String, 
-    receiver: tokio::sync::mpsc::Receiver<Event>,
+    // receiver: tokio::sync::mpsc::Receiver<Event>,
     // sender:tokio::sync::mpsc::Sender<Event>,//moved in the manger itself
-    events:Vec<Event>
+    events:HashMap<String,Vec<Event>>//msg ket and hte vent 
 }
 
 impl EventCollector {
-    pub fn new(collector_key: String) -> (Self, tokio::sync::mpsc::Sender<Event>) {
+    pub fn new(collector_key: String) -> (Self, tokio::sync::mpsc::Sender<Event>,tokio::sync::mpsc::Receiver<Event>,) {
         let (sender, receiver) = tokio::sync::mpsc::channel::<Event>(100);
     
         let collector = Self {
             collector_key,
-            receiver,
-            events: Vec::new(),
+            // receiver,
+            events: HashMap::new(),
         };
-    
-        (collector, sender)
+
+        
+        
+        (collector, sender,receiver)
     }
+
+    fn handle_event(&mut self,mut event:Event){
+        match EventCollector::send_event(&mut event) {
+            true => {
+                // Event emitted successfully
+                
+            }
+            false => {
+                // Event emission failed; error is already saved in event.error
+            }
+        };
+        self.events
+            .entry(event.event_type.clone())
+            .or_default()
+            .push(event);
+    }
+
+    pub fn send_event(event: &mut Event) -> bool {
+        let app = crate::GET_APP_HANDLE();
     
+        app.emit(event.event_type.as_str(), event.data.clone())
+            .map(|_| true)
+            .unwrap_or_else(|error| {
+                event.error = Some(error.to_string());
+                eprintln!("Failed to emit event: {}", error);
+                false
+            })
+    }
 }
 
-
+#[derive(Clone, Serialize)]
 struct Event{
-    event_id:String,
-    event_key:String,
+    event_type:String,
     message:String,
-    data:Value
+    data:Value,
+    error:Option<String>
 }
 
 impl Event {
-    fn new<T: Serialize>(message:String,data: T,event_key:String) -> Event {
-        let event_id = uuid::Uuid::new_v4().to_string();
+    fn new<T: Serialize>(message:String,data: T,event_type:String) -> Event {
 
         let data: Value = serde_json::to_value(data).unwrap();
 
         let event = Event {
-            event_key,
-            event_id: event_id.clone(),
+            event_type,
             message,
             data,
+            error:None
         };
 
         

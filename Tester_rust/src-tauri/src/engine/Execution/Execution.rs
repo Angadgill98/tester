@@ -43,68 +43,39 @@ impl ExecutionManager {
     }
 
     pub async fn create_sequence_execution_contest(sequence_id:String,db:Database)->Result<ExecutionContextType,String>{
-        match SequenceExecutionContext::create_sequence_execution_context(sequence_id, &db).await{
-            Ok(ctx)=>{
-                Ok(ExecutionContextType::SequenceExecutionContext(ctx))
-            }
-            Err(e)=>{
-                Err(e)
-            }
-        }
+        let ctx = SequenceExecutionContext::create_sequence_execution_context(
+            sequence_id,
+            &db,
+        )
+        .await?;
+    
+        Ok(ExecutionContextType::SequenceExecutionContext(
+            Arc::new(TokioRWLock::new(ctx)),
+        ))
     }
 
-    pub async fn execute_context(context_id:String){
+    pub async fn execute_context(context_id: String) {
         let manager = EXECUTION_MANAGER.read().await;
-        
+    
         let execution_context = match manager.execution_context.get(&context_id) {
             Some(ctx) => Arc::clone(ctx),
             None => return,
         };
-
-        match execution_context.context_type.as_str() {
-            "sequence"=>{
-                let context_type = {
-                    let guard = execution_context.specialized_context.read().await;
-                    guard.clone()
-                };
-        
-                if let ExecutionContextType::SequenceExecutionContext(specialized_context) = context_type {
-                    let tester = TESTER_MANAGER.write().await.provide_tester_seq();
-                
-                    let context = Arc::new(TokioRWLock::new(specialized_context));
-                
-                    Tester::execute_sequence_execution_ctx(
-                        tester,
-                        Arc::clone(&context),
-                    ).await;
-                
-                    let updated_context = {
-                        let guard = context.read().await;
-                        guard.clone()
-                    };
-                
-                    let mut guard = execution_context.specialized_context.write().await;
-                
-                    *guard = ExecutionContextType::SequenceExecutionContext(updated_context);
-                }else{
-                    
-                }
-            }
-            _=>{
-                
-            }
-        }
-       
-        let mut guard = execution_context.specialized_context.write().await;
-        
-        match &mut *guard {
-            ExecutionContextType::SequenceExecutionContext(specialized_context) => {
-                // Handle sequence execution
-                let tester=TESTER_MANAGER.write().await.provide_tester_seq();
-                let ctx=Arc::new(TokioRWLock::new(specialized_context.clone()));
-                Tester::execute_sequence_execution_ctx(tester,ctx.clone());
-                let updated_special_context=ExecutionContextType::SequenceExecutionContext(specialized_context.clone());
-                
+    
+        // Release manager lock
+        drop(manager);
+    
+        match &execution_context.specialized_context {
+            ExecutionContextType::SequenceExecutionContext(context) => {
+                let tester = TESTER_MANAGER
+                    .write()
+                    .await
+                    .provide_tester_seq();
+    
+                Tester::execute_sequence_execution_ctx(
+                    tester,
+                    Arc::clone(context),
+                ).await;
             }
         }
     }
@@ -117,7 +88,7 @@ pub struct ExecutionContext{
     pub app_id:String,
     pub cancellation_token: tokio_util::sync::CancellationToken,
     pub context_type:String,
-    pub specialized_context:Arc<TokioRWLock<ExecutionContextType>>,
+    pub specialized_context:ExecutionContextType,
 }
 
 impl ExecutionContext {
@@ -127,7 +98,7 @@ impl ExecutionContext {
             execution_id: uuid::Uuid::new_v4().to_string(),
             cancellation_token: tokio_util::sync::CancellationToken::new(),
             context_type:context_type.clone(),
-            specialized_context: Arc::new(TokioRWLock::new(specialized_context)),
+            specialized_context: specialized_context,
         };
         execution_context
     }
@@ -135,7 +106,7 @@ impl ExecutionContext {
 
 #[derive(Clone)]
 pub enum ExecutionContextType{
-    SequenceExecutionContext(SequenceExecutionContext)
+    SequenceExecutionContext(Arc<TokioRWLock<SequenceExecutionContext>>),
 }
 
 #[derive(Clone)]
