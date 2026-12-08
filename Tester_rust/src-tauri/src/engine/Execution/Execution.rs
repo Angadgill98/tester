@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::{Arc, LazyLock}};
 
 use tokio_util::sync::CancellationToken;
 
@@ -15,6 +15,14 @@ struct ExecutionManager {
     execution_context: HashMap<String,Arc<ExecutionContext>>,
 }
 
+pub static EXECUTION_MANAGER: LazyLock<TokioRWLock<ExecutionManager>> =
+    LazyLock::new(|| {
+        TokioRWLock::new(ExecutionManager {
+            application_execution_context: HashMap::new(),
+            execution_context: HashMap::new(),
+        })
+    });
+
 impl ExecutionManager {
 
     fn new()->Self{
@@ -24,10 +32,13 @@ impl ExecutionManager {
         }
     }
 
-    pub fn create_execution_context(&mut self,context_type:String,app_id:String,specialized_context:ExecutionContextType)->String{
+    pub async fn create_execution_context(context_type:String,app_id:String,specialized_context:ExecutionContextType)->String{
         let execution_context=ExecutionContext::create_execution_context(context_type,app_id,specialized_context);
         let execution_id=execution_context.execution_id.clone();
-        self.execution_context.insert(execution_id.clone(), Arc::new(execution_context));
+        {
+            let mut manager = EXECUTION_MANAGER.write().await;
+            manager.execution_context.insert(execution_id.clone(), Arc::new(execution_context));
+        }
         execution_id
     }
 
@@ -42,8 +53,10 @@ impl ExecutionManager {
         }
     }
 
-    pub async fn execute_context(&self,context_id:String){
-        let execution_context = match self.execution_context.get(&context_id) {
+    pub async fn execute_context(context_id:String){
+        let manager = EXECUTION_MANAGER.read().await;
+        
+        let execution_context = match manager.execution_context.get(&context_id) {
             Some(ctx) => Arc::clone(ctx),
             None => return,
         };
@@ -73,6 +86,8 @@ impl ExecutionManager {
                     let mut guard = execution_context.specialized_context.write().await;
                 
                     *guard = ExecutionContextType::SequenceExecutionContext(updated_context);
+                }else{
+                    
                 }
             }
             _=>{
@@ -117,6 +132,7 @@ impl ExecutionContext {
         execution_context
     }
 }
+
 #[derive(Clone)]
 pub enum ExecutionContextType{
     SequenceExecutionContext(SequenceExecutionContext)
@@ -133,7 +149,6 @@ pub struct SequenceExecutionContext{
 
 
 impl SequenceExecutionContext {
-    
     async fn create_sequence_execution_context(sequence_id: String,db:&Database) -> Result<Self, String> {
 
         let mut context = Self {
