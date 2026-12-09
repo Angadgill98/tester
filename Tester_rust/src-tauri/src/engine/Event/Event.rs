@@ -45,11 +45,18 @@ impl EventManager {
         self.event_collector.insert(collector_key, collector);
     }
    
-    pub fn create_event<T: Serialize>(message:String,data: T,event_type:String) -> Event {
+    pub fn create_event<T: Serialize>(&self,message:String,data: T,event_type:String) -> Event {
         Event::new(message, data, event_type)
     }
 
-    pub async fn get_sender(&self,collector_key:String)-> Option<tokio::sync::mpsc::Sender<Event>> {
+    pub async fn send_event(&self,collector_key: String,event:Event){
+        let sender=self.get_sender(collector_key).await.unwrap();
+
+        
+        sender.send(event);
+    } 
+
+    async fn get_sender(&self,collector_key:String)-> Option<tokio::sync::mpsc::Sender<Event>> {
         self.event_sender.get(&collector_key).cloned()
     }
 }
@@ -115,8 +122,9 @@ struct Event{
 
 impl Event {
     fn new<T: Serialize>(message:String,data: T,event_type:String) -> Event {
-
+        
         let data: Value = serde_json::to_value(data).unwrap();
+        
 
         let event = Event {
             event_type,
@@ -128,5 +136,9 @@ impl Event {
         
 
         event
+    }
+
+    fn clear_data<T>(data: T){//to remove those strcut which dosent implment hte serialize like cancellationtoken ,arc,tokiorwlock
+        
     }
 }

@@ -1,8 +1,9 @@
 use std::{collections::HashMap, sync::{Arc, LazyLock}};
 
+use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
-use crate::{db::Database, engine::{Action::action::Action, Cache::Cache::GLOBAL_CACHE, Event::Event::EVENT_MANAGER, Execution::Tester::{TESTER_MANAGER, Tester}, Sequence::sequence::SubSequence}};
+use crate::{db::Database, engine::{Action::action::Action, Cache::Cache::GLOBAL_CACHE, Event::Event::EVENT_MANAGER, Execution::{Frontend::{F_ActionContext, F_ExecutionContext, F_ExecutionContextType, F_SequenceContext, F_SequenceExecutionContext, F_SubSequenceContext}, Tester::{TESTER_MANAGER, Tester}}, Sequence::sequence::SubSequence}};
 
 
 
@@ -75,7 +76,11 @@ impl ExecutionManager {
                     .write()
                     .await
                     .provide_tester_seq();
-    
+
+                let event=EVENT_MANAGER.read().await.create_event(format!("Starting the execution of the sequence"),execution_context.clean().await, format!("execution-started"));
+
+                EVENT_MANAGER.read().await.send_event(context.read().await.execution_id.clone(), event);
+                
                 Tester::execute_sequence_execution_ctx(
                     tester,
                     Arc::clone(context),
@@ -105,6 +110,24 @@ impl ExecutionContext {
             specialized_context: specialized_context,
         };
         execution_context
+    }
+
+    async fn clean(&self) -> F_ExecutionContext {
+        let specialized_context = match &self.specialized_context {
+            ExecutionContextType::SequenceExecutionContext(context) => {
+                let context = context.read().await.clone();
+                let clean_context = context.clean().await;
+    
+                F_ExecutionContextType::F_SequenceExecutionContext(clean_context)
+            }
+        };
+    
+        F_ExecutionContext {
+            execution_id: self.execution_id.clone(),
+            app_id: self.app_id.clone(),
+            context_type: self.context_type.clone(),
+            specialized_context,
+        }
     }
 }
 
@@ -165,6 +188,25 @@ impl SequenceExecutionContext {
         Ok(context)
     }
 
+    async fn clean(&self) -> F_SequenceExecutionContext {
+        let mut clean_sequences = HashMap::new();
+    
+        for (key, sequence) in &self.sequences {
+            let sequence_context = sequence.read().await.clone();
+    
+            let clean_seq_ctx = sequence_context.clean().await;
+    
+            clean_sequences.insert(key.clone(), clean_seq_ctx);
+        }
+    
+        F_SequenceExecutionContext {
+            visited_sequences: self.visited_sequences.clone(),
+            sequence_id: self.sequence_id.clone(),
+            sequences: clean_sequences,
+            order_of_execution: self.order_of_execution.clone(),
+            execution_id: self.execution_id.clone(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -252,6 +294,29 @@ impl SequenceContext{
 
         Ok((context, next_sequence_id))
     }
+
+    async fn clean(&self) -> F_SequenceContext {
+        let mut clean_sub_sequences = HashMap::new();
+
+        for (key, sub_sequence) in &self.sub_sequences {
+            let sub_sequence = sub_sequence.read().await.clone();
+
+            let clean_sub_sequence = sub_sequence.clean().await;
+
+            clean_sub_sequences.insert(key.clone(), clean_sub_sequence);
+        }
+
+        F_SequenceContext {
+            sequence_id: self.sequence_id.clone(),
+            sequence_name: self.sequence_name.clone(),
+            root_visited: self.root_visited.clone(),
+            root_sub_sequence: self.root_sub_sequence.clone(),
+            sub_sequences: clean_sub_sequences,
+            next_sequences: self.next_sequences.clone(),
+            completed: self.completed,
+            execution_id: self.execution_id.clone(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -286,6 +351,24 @@ impl SubSequenceContext{
         }
 
         Ok(context)
+    }
+
+    async fn clean(&self) -> F_SubSequenceContext {
+        let mut clean_actions = Vec::new();
+
+        for action in &self.action_context {
+            let clean_action = action.clean().await;
+            clean_actions.push(clean_action);
+        }
+
+        F_SubSequenceContext {
+            sub_id: self.sub_id.clone(),
+            sub_name: self.sub_name.clone(),
+            inorder: self.inorder,
+            action_context: clean_actions,
+            next: self.next.clone(),
+            execution_id: self.execution_id.clone(),
+        }
     }
 }
 
@@ -324,6 +407,14 @@ impl ActionContext{
             cancellation_token: tokio_util::sync::CancellationToken::new(),
             execution_id
         })
+    }
+
+    async fn clean(&self) -> F_ActionContext {
+        F_ActionContext {
+            action_id: self.action_id.clone(),
+            action_type: self.action_type.clone(),
+            execution_id: self.execution_id.clone(),
+        }
     }
 }
 
