@@ -7,7 +7,7 @@ use tokio_tungstenite::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{db::DB, engine::{Action::{HttpAction::HttpAction, WsAction::WSAction}, Execution::Execution::{ActionContext, SequenceContext, SequenceExecutionContext, SubSequenceContext}}};
+use crate::{db::DB, engine::{Action::{HttpAction::HttpAction, WsAction::WSAction}, Event::Event::EVENT_MANAGER, Execution::Execution::{ActionContext, SequenceContext, SequenceExecutionContext, SubSequenceContext}}};
 
 type TokioRWLock<T> = tokio::sync::RwLock<T>;
 
@@ -113,6 +113,13 @@ impl Tester{
             tokio::spawn(async move{
                 let chain =Tester::get_seq_exe_chain(sequence_execution_context.clone()).await;
                 for sequence_context in &chain {
+                    let event=EVENT_MANAGER.read().await.create_event(format!(
+                        "Startnig execution for the sequence {} and id is {}",sequence_context.read().await.sequence_name.clone(),sequence_context.read().await.sequence_id.clone()
+                    ), 
+                    data, 
+                    format!("sequence_started"));
+                    EVENT_MANAGER.read().await.send_event(sequence_context.read().await.execution_id.clone(), event);
+                    
                     let seq_id=sequence_context.read().await.sequence_id.clone();
                     
                     sequence_execution_context.write().await.visited_sequences.insert(seq_id.clone(), seq_id.clone());
@@ -180,6 +187,7 @@ impl Tester{
                 drop(guard);
             }
             /////////////////////////////////////////////////////
+            let event=EVENT_MANAGER.read().await.create_event(format!("Starting the root sub sequence"), data, format!("root-sub-started"));
             
             
             let tester=tester.clone();
@@ -267,4 +275,4 @@ impl Tester{
     fn execute_ws_action(tester:Arc<TokioRWLock<Self>>,ws_action:&WSAction){
         
     }
-}
+} 
