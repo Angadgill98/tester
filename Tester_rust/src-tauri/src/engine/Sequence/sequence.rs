@@ -26,7 +26,7 @@ pub struct SubSequence {
     pub name: String,
     pub order: bool,
     pub actions: Vec<String>,
-    pub next: String,
+    pub next: Option<String>,
 }
 
 

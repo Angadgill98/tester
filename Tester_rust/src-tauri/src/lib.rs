@@ -3,12 +3,19 @@ mod init;
 mod frontend;
 mod db;
 
+use std::sync::LazyLock;
+
+use tauri::AppHandle;
+
 use crate::db::DB;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+
+            initialize_app_handle(app.handle().clone());
+            
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -35,4 +42,21 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
+}
+
+pub static APP_HANDLE: LazyLock<std::sync::RwLock<Option<AppHandle>>> =
+    LazyLock::new(|| std::sync::RwLock::new(None));
+    
+fn initialize_app_handle(app:AppHandle){//for the event emiiter
+    let mut handle = APP_HANDLE.write().unwrap();
+        *handle = Some(app);
+}
+
+pub fn GET_APP_HANDLE() -> AppHandle {
+    APP_HANDLE
+        .read()
+        .unwrap()
+        .as_ref()
+        .expect("AppHandle not initialized")
+        .clone()
 }
