@@ -138,7 +138,5 @@ impl Event {
         event
     }
 
-    fn clear_data<T>(data: T){//to remove those strcut which dosent implment hte serialize like cancellationtoken ,arc,tokiorwlock
-        
-    }
+    
 }

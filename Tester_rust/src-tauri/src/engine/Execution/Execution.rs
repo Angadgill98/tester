@@ -195,7 +195,7 @@ impl SequenceExecutionContext {
         Ok(context)
     }
 
-    async fn clean(&self) -> F_SequenceExecutionContext {
+    pub async fn clean(&self) -> F_SequenceExecutionContext {
         let mut clean_sequences = HashMap::new();
     
         for (key, sequence) in &self.sequences {
@@ -302,7 +302,7 @@ impl SequenceContext{
         Ok((context, next_sequence_id))
     }
 
-    async fn clean(&self) -> F_SequenceContext {
+    pub async fn clean(&self) -> F_SequenceContext {
         let mut clean_sub_sequences = HashMap::new();
 
         for (key, sub_sequence) in &self.sub_sequences {
@@ -360,7 +360,7 @@ impl SubSequenceContext{
         Ok(context)
     }
 
-    async fn clean(&self) -> F_SubSequenceContext {
+    pub async fn clean(&self) -> F_SubSequenceContext {
         let mut clean_actions = Vec::new();
 
         for action in &self.action_context {
@@ -416,7 +416,7 @@ impl ActionContext{
         })
     }
 
-    async fn clean(&self) -> F_ActionContext {
+    pub async fn clean(&self) -> F_ActionContext {
         F_ActionContext {
             action_id: self.action_id.clone(),
             action_type: self.action_type.clone(),

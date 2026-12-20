@@ -116,7 +116,7 @@ impl Tester{
                     let event=EVENT_MANAGER.read().await.create_event(format!(
                         "Startnig execution for the sequence {} and id is {}",sequence_context.read().await.sequence_name.clone(),sequence_context.read().await.sequence_id.clone()
                     ), 
-                    data, 
+                    sequence_context.read().await.clone().clean().await, 
                     format!("sequence_started"));
                     EVENT_MANAGER.read().await.send_event(sequence_context.read().await.execution_id.clone(), event);
                     
@@ -187,7 +187,6 @@ impl Tester{
                 drop(guard);
             }
             /////////////////////////////////////////////////////
-            let event=EVENT_MANAGER.read().await.create_event(format!("Starting the root sub sequence"), data, format!("root-sub-started"));
             
             
             let tester=tester.clone();
@@ -208,6 +207,9 @@ impl Tester{
         for sub_context in sub_sequence {
             let action_contexts = {
                 let guard = sub_context.read().await;
+               
+                let event=EVENT_MANAGER.read().await.create_event(format!("Starting the root sub sequence"), guard.clone().clean().await, format!("root-sub-started"));
+                
                 guard.action_context.clone()
             };
     
