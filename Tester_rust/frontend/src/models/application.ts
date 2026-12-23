@@ -66,7 +66,7 @@ export interface WSOpts {
 
 export interface Response<T> {
     success: boolean;
-    data: T;
+    data: T|null;
     error: string;
 }
 
