@@ -40,7 +40,7 @@ impl Database {
 }
 
 //each repo get a shareed pool using a clone not that each repo ahs their own pool
-struct ActionRepo{
+pub struct ActionRepo{
     pool: Pool,
 }
 
@@ -539,7 +539,7 @@ impl ActionRepo{
 }
 
 
-struct SequenceRepo{
+pub struct SequenceRepo{
     pool: Pool,
 }
 
@@ -813,7 +813,7 @@ impl SequenceRepo {
 }
 
 
-struct ApplicationRepo{
+pub struct ApplicationRepo{
     pool: Pool,
 }
 
@@ -1062,7 +1062,7 @@ impl ApplicationRepo{
 
 
 
-struct EnvironmentRepo{
+pub struct EnvironmentRepo{
     pool: Pool,
 }
 
