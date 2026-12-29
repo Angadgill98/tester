@@ -64,7 +64,7 @@ pub static TESTER_MANAGER: LazyLock<TokioRWLock<TesterManager>> =
         })
     });
 
-struct TesterManager{
+pub struct TesterManager{
     app_testers:HashMap<String,String>,//appid andhte tester_id for it
     testers:HashMap<String,Arc<TokioRWLock<Tester>>>
 }
@@ -118,14 +118,14 @@ impl Tester{
                     ), 
                     sequence_context.read().await.clone().clean().await, 
                     format!("sequence_started"));
-                    EVENT_MANAGER.read().await.send_event(sequence_context.read().await.execution_id.clone(), event);
+                    EVENT_MANAGER.read().await.send_event(sequence_context.read().await.execution_id.clone(), event).await;
                     
                     let seq_id=sequence_context.read().await.sequence_id.clone();
                     
                     sequence_execution_context.write().await.visited_sequences.insert(seq_id.clone(), seq_id.clone());
                     let sequence_context=sequence_context.clone();
                     
-                    Tester::execute_sequence(tester.clone(), sequence_context);
+                    Tester::execute_sequence(tester.clone(), sequence_context).await;
                 }
                     
             });

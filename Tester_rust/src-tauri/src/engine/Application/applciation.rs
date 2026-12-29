@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 
 #[derive(Serialize, Deserialize,Clone)]
-
+#[serde(rename_all = "PascalCase")]
 pub struct Application {
     pub app_id: String,
     pub app_name: String,

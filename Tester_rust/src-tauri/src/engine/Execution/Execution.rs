@@ -86,7 +86,7 @@ impl ExecutionManager {
 
                 let event=EVENT_MANAGER.read().await.create_event(format!("Starting the execution of the sequence"),execution_context.clean().await, format!("execution-started"));
 
-                EVENT_MANAGER.read().await.send_event(context.read().await.execution_id.clone(), event);
+                EVENT_MANAGER.read().await.send_event(context.read().await.execution_id.clone(), event).await;
                 
                 Tester::execute_sequence_execution_ctx(
                     tester,

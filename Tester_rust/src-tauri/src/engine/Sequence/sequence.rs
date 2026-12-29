@@ -8,7 +8,7 @@ pub struct SequenceObj;
 
 
 #[derive(Serialize, Deserialize,Clone)]
-
+#[serde(rename_all = "PascalCase")]
 pub struct Sequence {
     pub sequence_id: String,
     pub app_id: String,
@@ -20,7 +20,7 @@ pub struct Sequence {
 }
 
 #[derive(Serialize, Deserialize,Clone)]
-
+#[serde(rename_all = "PascalCase")]
 pub struct SubSequence {
     pub sub_id: String,
     pub name: String,
@@ -30,3 +30,4 @@ pub struct SubSequence {
 }
 
 
+ 

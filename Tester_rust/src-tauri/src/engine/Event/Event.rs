@@ -113,7 +113,7 @@ impl EventCollector {
 }
 
 #[derive(Clone, Serialize)]
-struct Event{
+pub struct Event{
     event_type:String,
     message:String,
     data:Value,

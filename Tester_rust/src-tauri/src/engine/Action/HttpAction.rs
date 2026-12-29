@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 
 #[derive(Serialize, Deserialize,Clone)]
+#[serde(rename_all = "PascalCase")]
 pub struct HttpAction {
     pub action_id: String,
     pub action_name: String,
@@ -15,7 +16,7 @@ pub struct HttpAction {
 
 
 #[derive(Serialize, Deserialize,Clone)]
-
+#[serde(rename_all = "PascalCase")]
 pub struct HttpActionOpts {
     pub method: String,
     pub url: String,

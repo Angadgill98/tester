@@ -1,10 +1,96 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { TesterSidebarClasses } from "./Tester";
 import { useGlobalStore } from "../../global";
-import { Action_f, Application_f, Sequence_f } from "../../models/application";
+import { Action_f, Application_f, ChildApplicationInfo, Response, Sequence_f } from "../../models/application";
 import { TesterApi } from "./Api";
+import { invoke } from "@tauri-apps/api/core";
 
 export const Sidebar = () => {
+
+  useEffect(() => {
+      const fetchApplication = async () => {
+          try {
+              const visited = new Set<string>();
+              let pendingIds = ["0"];
+  
+              const allApplications = new Map<string, Application_f>();
+              const allActions = new Map<string, Action_f>();
+              const allSequences = new Map<string, Sequence_f>();
+  
+            while (pendingIds.length > 0) {
+                  pendingIds = [...new Set(pendingIds)].filter(id => !visited.has(id));
+  
+                  if (pendingIds.length === 0) break;
+  
+                  pendingIds.forEach(id => visited.add(id));
+  
+                  const res = await invoke<Response<any[]>>("get_applications", {
+                      appIds: pendingIds
+                  });                
+  
+                  if (!res.success) {
+                      console.error(res.error);
+                      return;
+                  }
+              
+                  console.log(res) 
+  
+                  const applications = res.data as {
+                      app: Application_f;
+                      actions: Action_f[];
+                      sequences: Sequence_f[];
+                      children: ChildApplicationInfo[];
+                  }[];
+  
+                  const nextIds: string[] = [];
+  
+                  for (const item of applications) {
+                      const application = item.app;
+  
+                      item.actions.forEach(action => allActions.set(action.Id, action));
+                      item.sequences.forEach(sequence => allSequences.set(sequence.Id, sequence));
+  
+                      item.children.forEach(child => {
+                          if (!visited.has(child.Id)) {
+                              nextIds.push(child.Id);
+                          }
+                      });
+  
+                      allApplications.set(application.AppId, {
+                          ...application,
+                          Actions: item.actions.map(action => action.Id),
+                          Sequences: item.sequences.map(sequence => sequence.Id),
+                          Children: item.children.map(child => child.Id)
+                      });
+                  }
+  
+                  pendingIds = nextIds;
+              }
+  
+              // Publish everything to Zustand after fetching is complete.
+              const store = useGlobalStore.getState();
+  
+              allActions.forEach((action, id) => store.setActions(id, action));
+              allSequences.forEach((sequence, id) => store.setSequences(id, sequence));
+              allApplications.forEach((application, id) => store.setApplications(id, application));
+  
+              store.setCurrentApplicationId(allApplications.get("0")?.AppId ?? null);
+              
+  
+              const updatedStore = useGlobalStore.getState();
+              
+              console.log("Applications:", updatedStore.Applications);
+              console.log("Actions:", updatedStore.Actions);
+              console.log("Sequences:", updatedStore.Sequences);
+  
+          } catch (error) {
+              console.error("Failed to initialize applications:", error);
+          }
+      };
+  
+      fetchApplication();
+  }, []);
+  
   return (
     <div className={TesterSidebarClasses.container}>
       <SidebarButtonsController />
@@ -254,14 +340,20 @@ const SidebarButtonsController = () => {
 };
 
 const Sidebar_gloablApp_headeing = () => {
-  const GlobalApplication = useGlobalStore.getState().Applications.get("0");
   const setCurrentApplicationId = useGlobalStore(
     (state) => state.setCurrentApplicationId,
   );
+
+  const handleClick = () => {
+    const GlobalApplication = useGlobalStore
+      .getState()
+      .Applications.get("0");
+
+    setCurrentApplicationId(GlobalApplication?.AppId ?? null);
+  };
+
   return (
-    <div
-      onClick={() => setCurrentApplicationId(GlobalApplication?.AppId ?? null)}
-    >
+    <div onClick={handleClick}>
       GLOBAL
     </div>
   );

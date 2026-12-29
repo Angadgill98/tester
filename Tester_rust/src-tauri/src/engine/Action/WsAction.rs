@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 #[derive(Serialize, Deserialize,Clone)]
-
+#[serde(rename_all = "PascalCase")]
 pub struct WSOpts {
     pub url: String,
     pub headers: HashMap<String, String>,
@@ -15,7 +15,7 @@ pub struct WSOpts {
 }
 
 #[derive(Serialize, Deserialize,Clone)]
-
+#[serde(rename_all = "PascalCase")]
 pub struct WSMessage {
     pub message_id: String,
     pub sequence: i32,
@@ -24,7 +24,7 @@ pub struct WSMessage {
 }
 
 #[derive(Serialize, Deserialize,Clone)]
-
+#[serde(rename_all = "PascalCase")]
 pub struct WSAction {
     pub action_id: String,
     pub app_id: String, 

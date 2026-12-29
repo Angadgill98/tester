@@ -26,89 +26,89 @@
 //     const getCurrentApplication = useGlobalStore(state => state.getCurrentApplication);
     
     
-//     useEffect(() => {
-//         const fetchApplication = async () => {
-//             try {
-//                 const visited = new Set<string>();
-//                 let pendingIds = ["0"];
+    // useEffect(() => {
+    //     const fetchApplication = async () => {
+    //         try {
+    //             const visited = new Set<string>();
+    //             let pendingIds = ["0"];
     
-//                 const allApplications = new Map<string, Application_f>();
-//                 const allActions = new Map<string, Action_f>();
-//                 const allSequences = new Map<string, Sequence_f>();
+    //             const allApplications = new Map<string, Application_f>();
+    //             const allActions = new Map<string, Action_f>();
+    //             const allSequences = new Map<string, Sequence_f>();
     
-//               while (pendingIds.length > 0) {
-//                     pendingIds = [...new Set(pendingIds)].filter(id => !visited.has(id));
+    //           while (pendingIds.length > 0) {
+    //                 pendingIds = [...new Set(pendingIds)].filter(id => !visited.has(id));
     
-//                     if (pendingIds.length === 0) break;
+    //                 if (pendingIds.length === 0) break;
     
-//                     pendingIds.forEach(id => visited.add(id));
+    //                 pendingIds.forEach(id => visited.add(id));
     
-//                     const res = await invoke<Response<any[]>>("get_applications", {
-//                         appIds: pendingIds
-//                     });                
+    //                 const res = await invoke<Response<any[]>>("get_applications", {
+    //                     appIds: pendingIds
+    //                 });                
     
-//                     if (!res.success) {
-//                         console.error(res.error);
-//                         return;
-//                     }
+    //                 if (!res.success) {
+    //                     console.error(res.error);
+    //                     return;
+    //                 }
                 
-//                     console.log(res) 
+    //                 console.log(res) 
     
-//                     const applications = res.data as {
-//                         app: Application_f;
-//                         actions: Action_f[];
-//                         sequences: Sequence_f[];
-//                         children: ChildApplicationInfo[];
-//                     }[];
+    //                 const applications = res.data as {
+    //                     app: Application_f;
+    //                     actions: Action_f[];
+    //                     sequences: Sequence_f[];
+    //                     children: ChildApplicationInfo[];
+    //                 }[];
     
-//                     const nextIds: string[] = [];
+    //                 const nextIds: string[] = [];
     
-//                     for (const item of applications) {
-//                         const application = item.app;
+    //                 for (const item of applications) {
+    //                     const application = item.app;
     
-//                         item.actions.forEach(action => allActions.set(action.Id, action));
-//                         item.sequences.forEach(sequence => allSequences.set(sequence.Id, sequence));
+    //                     item.actions.forEach(action => allActions.set(action.Id, action));
+    //                     item.sequences.forEach(sequence => allSequences.set(sequence.Id, sequence));
     
-//                         item.children.forEach(child => {
-//                             if (!visited.has(child.Id)) {
-//                                 nextIds.push(child.Id);
-//                             }
-//                         });
+    //                     item.children.forEach(child => {
+    //                         if (!visited.has(child.Id)) {
+    //                             nextIds.push(child.Id);
+    //                         }
+    //                     });
     
-//                         allApplications.set(application.AppId, {
-//                             ...application,
-//                             Actions: item.actions.map(action => action.Id),
-//                             Sequences: item.sequences.map(sequence => sequence.Id),
-//                             Children: item.children.map(child => child.Id)
-//                         });
-//                     }
+    //                     allApplications.set(application.AppId, {
+    //                         ...application,
+    //                         Actions: item.actions.map(action => action.Id),
+    //                         Sequences: item.sequences.map(sequence => sequence.Id),
+    //                         Children: item.children.map(child => child.Id)
+    //                     });
+    //                 }
     
-//                     pendingIds = nextIds;
-//                 }
+    //                 pendingIds = nextIds;
+    //             }
     
-//                 // Publish everything to Zustand after fetching is complete.
-//                 const store = useGlobalStore.getState();
+    //             // Publish everything to Zustand after fetching is complete.
+    //             const store = useGlobalStore.getState();
     
-//                 allActions.forEach((action, id) => store.setActions(id, action));
-//                 allSequences.forEach((sequence, id) => store.setSequences(id, sequence));
-//                 allApplications.forEach((application, id) => store.setApplications(id, application));
+    //             allActions.forEach((action, id) => store.setActions(id, action));
+    //             allSequences.forEach((sequence, id) => store.setSequences(id, sequence));
+    //             allApplications.forEach((application, id) => store.setApplications(id, application));
     
-//                 store.setCurrentApplicationId(allApplications.get("0")?.AppId ?? null);
+    //             store.setCurrentApplicationId(allApplications.get("0")?.AppId ?? null);
                 
     
-//                 const updatedStore = useGlobalStore.getState();
+    //             const updatedStore = useGlobalStore.getState();
                 
-//                 console.log("Applications:", updatedStore.Applications);
-//                 console.log("Actions:", updatedStore.Actions);
-//                 console.log("Sequences:", updatedStore.Sequences);
+    //             console.log("Applications:", updatedStore.Applications);
+    //             console.log("Actions:", updatedStore.Actions);
+    //             console.log("Sequences:", updatedStore.Sequences);
     
-//             } catch (error) {
-//                 console.error("Failed to initialize applications:", error);
-//             }
-//         };
+    //         } catch (error) {
+    //             console.error("Failed to initialize applications:", error);
+    //         }
+    //     };
     
-//         fetchApplication();
-//     }, []);
+    //     fetchApplication();
+    // }, []);
 
 
 //     let [showActions, setActionShow] = useState<boolean>(false);

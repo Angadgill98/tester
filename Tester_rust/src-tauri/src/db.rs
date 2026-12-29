@@ -19,7 +19,7 @@ pub struct Database{
 
 use std::sync::LazyLock;
 pub static DB: LazyLock<Database> = LazyLock::new(|| {
-    Database::new("testflow.db")
+    Database::new("../testflow.db")
 });
 
 impl Database {
@@ -356,6 +356,26 @@ impl ActionRepo{
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
     }
+
+    pub async fn delete_http_actions(&self, action_ids: Vec<String>) -> Result<usize, String> {
+        let db = self.pool.get().await.map_err(|e| e.to_string())?;
+    
+        db.interact(move |conn| {
+            let mut total_deleted = 0;
+    
+            for action_id in action_ids {
+                total_deleted += conn.execute(
+                    "DELETE FROM http_actions WHERE action_id = ?1",
+                    [&action_id],
+                )?;
+            }
+    
+            Ok::<usize, rusqlite::Error>(total_deleted)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
 }
 
 //WsAction
@@ -531,6 +551,26 @@ impl ActionRepo{
                 "DELETE FROM ws_actions WHERE action_id = ?1",
                 [&action_id],
             )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
+
+    pub async fn delete_ws_actions(&self, action_ids: Vec<String>) -> Result<usize, String> {
+        let db = self.pool.get().await.map_err(|e| e.to_string())?;
+    
+        db.interact(move |conn| {
+            let mut total_deleted = 0;
+    
+            for action_id in action_ids {
+                total_deleted += conn.execute(
+                    "DELETE FROM ws_actions WHERE action_id = ?1",
+                    [&action_id],
+                )?;
+            }
+    
+            Ok::<usize, rusqlite::Error>(total_deleted)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -1030,6 +1070,35 @@ impl ApplicationRepo{
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
     }
+
+    pub async fn delete_application(&self, id: String) -> Result<usize, String> {
+        let db = self.pool.get().await.map_err(|e| e.to_string())?;
+    
+        db.interact(move |conn| {
+            conn.execute(
+                "DELETE FROM applications WHERE id = ?1",
+                [&id],
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
+
+    pub async fn delete_applications(&self, id: String) -> Result<usize, String> {
+        let db = self.pool.get().await.map_err(|e| e.to_string())?;
+    
+        db.interact(move |conn| {
+            conn.execute(
+                "DELETE FROM applications WHERE id = ?1",
+                [&id],
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
+
 }
 
 

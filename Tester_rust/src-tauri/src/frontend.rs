@@ -177,10 +177,15 @@ pub async fn create_http_action(action_name: String, action_type: String, app_id
 
     let environment_id = "0".to_string();
 
-    let action_id = match DB.action_obj.create_http_action(action_name.clone(), app_id.clone(), default_opts.clone(), environment_id).await {
+    let action_id = match DB.action_obj.create_http_action( app_id.clone(),action_name.clone(), default_opts.clone(), environment_id).await {
         Ok(id) => id,
         Err(e) => return error_response(e),
     };
+
+    match DB.application_obj.register_action(app_id, action_id.clone()).await{
+        Ok(idk)=>{},
+        Err(e)=>return error_response(e)
+    }
 
     match DB.action_obj.register_action(action_type, action_id.clone()).await {
         Ok(())=>{},
@@ -217,6 +222,10 @@ pub async fn create_ws_action(action_name: String, action_type: String, app_id: 
     };
 
 
+    match DB.action_obj.register_action(action_type, action_id.clone()).await {
+        Ok(())=>{},
+        Err(e)=> return  error_response(e)
+    }
 
     if let Err(e) = DB.application_obj.register_action( app_id.clone(), action_id.clone()).await {
         return error_response(e);
@@ -304,5 +313,120 @@ pub async fn save_http_action(action: Action::HttpAction::HttpAction) -> Respons
     }
 }
 
+#[tauri::command]
+pub async fn save_ws_action(action: Action::WsAction::WSAction) -> Response {
+    match DB.action_obj.update_ws_action(action).await {
+        Ok(_) => Response {
+            success: true,
+            data: serde_json::Value::Null,
+            error: String::new(),
+        },
+        Err(e) => error_response(e),
+    }
+}
 
+#[tauri::command]
+pub async fn save_sequence(sequence: Sequence::sequence::Sequence) -> Response {
+    match DB.sequence_obj.update_sequence(sequence).await {
+        Ok(_) => Response {
+            success: true,
+            data: serde_json::Value::Null,
+            error: String::new(),
+        },
+        Err(e) => error_response(e),
+    }
+}
 
+#[tauri::command]
+pub async fn delete_application(id: String) -> Response {
+    let result: Result<(), String> = async {
+        // 1. Get application
+        let application = DB.application_obj.get_application_by_id(id.clone()).await?;
+
+        // 2. Delete all actions
+        let actions = DB.action_obj.get_actions(application.actions.clone()).await?;
+        let mut http_action_ids: Vec<String> = Vec::new();
+        let mut ws_action_ids: Vec<String> = Vec::new();
+        for (action_id, action_type) in actions {
+            match action_type.as_str() {
+                "http" => {
+                    http_action_ids.push(action_id);
+                }
+                "ws" => {
+                    ws_action_ids.push(action_id);
+                }
+                _ => {
+                    return Err("Unknown action type".to_string());
+                }
+            }
+        }
+
+        DB.action_obj.delete_http_actions(http_action_ids).await?;
+        DB.action_obj.delete_ws_actions(ws_action_ids).await?;
+
+        // 3. Delete all sequences
+        for sequence_id in application.sequences {
+            DB.sequence_obj.delete_sequence(sequence_id).await?;
+        }
+
+        // 4. Move children to parent application
+        let parent_id = application.parent_app_id.clone();
+        
+        for child_id in application.children {
+            DB.application_obj
+                .register_child(parent_id.clone(), child_id)
+                .await?;
+        }
+        
+        // 5. Delete application
+        DB.application_obj.delete_application(id).await?;
+
+        Ok(())
+    }
+    .await;
+
+    match result {
+        Ok(_) => Response {
+            success: true,
+            data: serde_json::Value::Null,
+            error: String::new(),
+        },
+        Err(e) => error_response(e),
+    }
+}
+
+#[tauri::command]
+pub async fn delete_http_action(id: String) -> Response {
+    match DB.action_obj.delete_http_action(id).await {
+        Ok(_) => Response {
+            success: true,
+            data: serde_json::Value::Null,
+            error: String::new(),
+        },
+        Err(e) => error_response(e),
+    }
+}
+
+#[tauri::command]
+pub async fn delete_ws_action(id: String) -> Response {
+    match DB.action_obj.delete_ws_action(id).await {
+        Ok(_) => Response {
+            success: true,
+            data: serde_json::Value::Null,
+            error: String::new(),
+        },
+        Err(e) => error_response(e),
+    }
+}
+
+#[tauri::command]
+pub async fn delete_sequence(id: String) -> Response {
+    match DB.sequence_obj.delete_sequence(id).await {
+        Ok(_) => Response {
+            success: true,
+            data: serde_json::Value::Null,
+            error: String::new(),
+        },
+        Err(e) => error_response(e),
+    }
+}
