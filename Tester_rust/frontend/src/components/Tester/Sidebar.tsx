@@ -4,7 +4,7 @@ import { useGlobalStore } from "../../global";
 import { Action_f, Application_f, Sequence_f } from "../../models/application";
 import { TesterApi } from "./Api";
 
-const Sidebar = () => {
+export const Sidebar = () => {
   return (
     <div className={TesterSidebarClasses.container}>
       <SidebarButtonsController />

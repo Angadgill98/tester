@@ -66,7 +66,7 @@ fn error_response(error: impl ToString) -> Response {
 }
 
 #[tauri::command]
-pub async fn get_application(app_ids:Vec<String>)->Response{
+pub async fn get_applications(app_ids:Vec<String>)->Response{
     let applications=match DB.application_obj.get_applications_by_ids(app_ids).await{
         Ok(apps) => apps,
         Err(e) => { return error_response(e) }

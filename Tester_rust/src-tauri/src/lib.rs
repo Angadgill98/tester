@@ -30,15 +30,15 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            // frontend::create_application,
-            // frontend::create_http_action,
-            // frontend::create_ws_action,
-            // frontend::get_http_action,
-            // frontend::get_ws_action,
-            // frontend::get_sequence,
-            // frontend::create_sequence,
-            // frontend::get_applications,
-            // frontend::save_http_action
+            frontend::create_application,
+            frontend::create_http_action,
+            frontend::create_ws_action,
+            frontend::get_http_action,
+            frontend::get_ws_action,
+            frontend::get_sequence,
+            frontend::create_sequence,
+            frontend::get_applications,
+            frontend::save_http_action
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

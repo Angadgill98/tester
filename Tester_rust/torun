@@ -1,1 +1,1 @@
-cargo tauri dev
+npx tauri dev

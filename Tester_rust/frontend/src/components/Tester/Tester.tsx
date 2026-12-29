@@ -1,9 +1,9 @@
 import React from 'react'
 import { TesterClasses } from '../../App'
 import "./tester.css" 
-import Sidebar from './Sidebar'
 import Tabs from './Tabs/Tabs'
 import Dashboard from './Dashboard/Dashbaord'
+import { Sidebar } from './Sidebar'
 
 export let TesterSidebarClasses={
     container:"tester-sidebar-container",
